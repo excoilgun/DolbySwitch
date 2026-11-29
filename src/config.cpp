@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cwctype>
 #include "dolby_store.h"
+#include "strings.h"
 
 namespace {
 
@@ -12,6 +13,8 @@ constexpr wchar_t kTemplate[] =
     L"[General]\r\n"
     L"AutoMode=1\r\n"
     L"Notifications=1\r\n"
+    L"; Menu language: auto (Windows language), en or fr\r\n"
+    L"Language=auto\r\n"
     L"; Auto mode: Game while a game is in front, Music otherwise (Movie, Voice, Custom: manual only).\r\n"
     L"; It checks every PollMs and switches once the situation has lasted StableMs.\r\n"
     L"PollMs=2000\r\n"
@@ -72,6 +75,10 @@ void Config::Load() {
     notifications = GetInt(L"General", L"Notifications", 1) != 0;
     pollMs = std::max(500, GetInt(L"General", L"PollMs", 2000));
     stableMs = std::max(0, GetInt(L"General", L"StableMs", 4000));
+    std::wstring lang = Get(L"General", L"Language", L"auto");
+    g_language = _wcsicmp(lang.c_str(), L"en") == 0   ? Language::English
+                 : _wcsicmp(lang.c_str(), L"fr") == 0 ? Language::French
+                                                      : Language::Auto;
     games = List(L"Games");
     notGames = List(L"NotGames");
 }

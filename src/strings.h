@@ -91,14 +91,16 @@ inline const Strings kFr = {
     L"DolbySwitch nécessite Windows 11 22H2 ou plus récent.",
 };
 
+// Set from config.ini ([General] Language=auto|en|fr) at startup.
+enum class Language { Auto, English, French };
+inline Language g_language = Language::Auto;
+
 inline bool IsFrench() {
+    if (g_language != Language::Auto) return g_language == Language::French;
     return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH;
 }
 
-inline const Strings& S() {
-    static const Strings& s = IsFrench() ? kFr : kEn;
-    return s;
-}
+inline const Strings& S() { return IsFrench() ? kFr : kEn; }
 
 inline const wchar_t* ProfileName(Profile p) {
     const ProfileInfo* i = InfoOf(p);
