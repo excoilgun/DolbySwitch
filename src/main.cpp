@@ -1,4 +1,4 @@
-// DolbySwitch - switch Dolby Access sound profiles from the notification area, by hotkey,
+// DolbySwitch - switch Dolby Access sound profiles from the notification area,
 // or automatically: Game while you play, Music the rest of the time.
 
 #include <windows.h>
@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cwctype>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -24,6 +25,7 @@
 #include "config.h"
 #include "dolby_app.h"
 #include "dolby_store.h"
+#include "history.h"
 #include "profiles.h"
 #include "strings.h"
 #include "tray_icon.h"
@@ -46,7 +48,7 @@ enum MenuId : UINT {
     ID_NOTIFY,
     ID_QUIT,
 };
-constexpr int HOTKEY_AUTO = 10;
+// 全局热键已移除（仅保留托盘菜单）：不再调用 RegisterHotKey，避免与其它程序冲突或误触。
 constexpr wchar_t kWindowClass[] = L"DolbySwitch.Tray";
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
@@ -67,9 +69,14 @@ struct CalibrationResult {
 };
 
 std::wstring Format(const wchar_t* fmt, const std::wstring& a, const std::wstring& b = L"") {
-    wchar_t buf[512];
-    swprintf_s(buf, fmt, a.c_str(), b.c_str());
+    wchar_t buf[1024];
+    _snwprintf_s(buf, _countof(buf), _TRUNCATE, fmt, a.c_str(), b.c_str());  // truncate, never abort
     return buf;
+}
+
+Profile FromIni(int v) {
+    const Profile p = static_cast<Profile>(v);
+    return History::Valid(p) ? p : Profile::None;
 }
 
 // ---- Background worker: everything slow or COM-heavy runs here, in order ----------
@@ -126,6 +133,8 @@ private:
     void Notify(const std::wstring& text, bool clickToRecalibrate = false);
     void ShowMenu();
     void OnCommand(UINT id);
+    void ToggleLastTwo();
+    void SaveHistory();
 
     void RequestProfile(Profile p, bool automatic, const std::wstring& reason = L"");
     void StartCalibration();
@@ -141,7 +150,8 @@ private:
     HICON icon_ = nullptr;
     Config config_;
 
-    Profile current_ = Profile::None;
+    History history_;                      // last two hand-picked profiles, also saved in config.ini
+    Profile autoPending_ = Profile::None;  // profile Auto mode asked for and we have not seen yet
     Profile lastAutoTarget_ = Profile::None;
     Detection detected_;
     bool balloonRecalibrates_ = false;
@@ -188,11 +198,6 @@ bool App::Init(HINSTANCE inst) {
 
     AddTrayIcon();
 
-    for (int i = 0; i < kProfileCount; ++i)
-        if (!RegisterHotKey(hwnd_, i + 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, '1' + i))
-            Notify(Format(S().hotkeyTaken, std::to_wstring(i + 1)));
-    RegisterHotKey(hwnd_, HOTKEY_AUTO, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, '0');
-
     if (needsCalibration) {
         if (MessageBoxW(hwnd_, S().firstRunText, S().firstRunTitle, MB_OKCANCEL | MB_ICONINFORMATION | MB_SETFOREGROUND) == IDOK)
             StartCalibration();
@@ -224,7 +229,7 @@ void App::AddTrayIcon() {
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     nid.uCallbackMessage = WM_TRAY;
     if (icon_) DestroyIcon(icon_);
-    icon_ = MakeTrayIcon(current_, autoMode_, GetDpiForWindow(hwnd_));
+    icon_ = MakeTrayIcon(history_.current, autoMode_, GetDpiForWindow(hwnd_));
     nid.hIcon = icon_;
     wcscpy_s(nid.szTip, S().appName);
     Shell_NotifyIconW(NIM_ADD, &nid);
@@ -239,9 +244,9 @@ void App::UpdateTrayIcon() {
     nid.uID = 1;
     nid.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     HICON old = icon_;
-    icon_ = MakeTrayIcon(current_, autoMode_, GetDpiForWindow(hwnd_));
+    icon_ = MakeTrayIcon(history_.current, autoMode_, GetDpiForWindow(hwnd_));
     nid.hIcon = icon_;
-    std::wstring tip = std::wstring(S().appName) + L" - " + ProfileName(current_);
+    std::wstring tip = std::wstring(S().appName) + L" - " + ProfileName(history_.current);
     if (autoMode_) tip += L" (Auto)";
     if (calibrating_) tip = S().busy;
     wcsncpy_s(nid.szTip, tip.c_str(), _TRUNCATE);
@@ -265,7 +270,7 @@ void App::Notify(const std::wstring& text, bool clickToRecalibrate) {
 void App::ShowMenu() {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING | (autoMode_ ? MF_CHECKED : 0) | (calibrating_ ? MF_GRAYED : 0), ID_AUTO,
-                (std::wstring(S().autoMode) + L"\tCtrl+Alt+0").c_str());
+                S().autoMode);
     if (autoMode_) {
         Profile seen = detected_.profile == Profile::None ? Profile::Music : detected_.profile;
         std::wstring line = Format(S().detected, ProfileName(seen), detected_.reason.empty() ? S().noGame : detected_.reason);
@@ -275,9 +280,8 @@ void App::ShowMenu() {
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     for (int i = 0; i < kProfileCount; ++i) {
         Profile p = kProfiles[i].id;
-        std::wstring label = std::wstring(ProfileName(p)) + L"\tCtrl+Alt+" + std::to_wstring(i + 1);
-        AppendMenuW(menu, MF_STRING | (calibrating_ ? MF_GRAYED : 0), ID_PROFILE_FIRST + i, label.c_str());
-        if (p == current_) {
+        AppendMenuW(menu, MF_STRING | (calibrating_ ? MF_GRAYED : 0), ID_PROFILE_FIRST + i, ProfileName(p));
+        if (p == history_.current) {
             MENUITEMINFOW mii{sizeof(mii)};
             mii.fMask = MIIM_FTYPE | MIIM_STATE;
             mii.fType = MFT_STRING | MFT_RADIOCHECK;
@@ -327,6 +331,27 @@ void App::OnCommand(UINT id) {
     }
 }
 
+// Left click on the tray icon: flip between the last two profiles picked by hand.
+// Switches made by Auto mode do not count. Before any history exists it falls back to
+// Music <-> Custom 1. Right click still opens the menu.
+void App::ToggleLastTwo() {
+    if (calibrating_) return;
+    const Profile target = history_.Target();
+    if (autoMode_) {
+        SetAutoMode(false);  // a manual pick wins over Auto mode, same as choosing a profile in the menu
+        Notify(S().manualDisablesAuto);
+    }
+    RequestProfile(target, false);
+}
+
+void App::SaveHistory() {
+    config_.lastProfile = static_cast<int>(history_.last);
+    config_.previousProfile = static_cast<int>(history_.prev);
+    config_.activeProfile = static_cast<int>(history_.current);
+    config_.activeWasAuto = history_.currentWasAuto ? 1 : 0;
+    config_.Save();
+}
+
 // ---- Actions ----------------------------------------------------------------------
 
 void App::SetAutoMode(bool on) {
@@ -340,6 +365,9 @@ void App::SetAutoMode(bool on) {
 
 void App::RequestProfile(Profile p, bool automatic, const std::wstring& reason) {
     if (calibrating_) return;
+    // A manual request queued behind a pending Auto switch must not hide that switch from the
+    // detection loop, or the Auto profile would be taken for a hand-picked one.
+    if (automatic) autoPending_ = p;
     auto calib = calibration_;
     HWND hwnd = hwnd_;
     worker_->Post([p, automatic, reason, calib, hwnd] {
@@ -454,10 +482,12 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_TRAY:
             switch (LOWORD(lp)) {
-                case WM_LBUTTONUP:
+                case NIN_SELECT:        // left click (NOTIFYICON_VERSION_4)
+                case NIN_KEYSELECT:     // Enter/Space on the icon
+                case WM_LBUTTONUP:      // older shells
+                    ToggleLastTwo();
+                    break;
                 case WM_RBUTTONUP:
-                case NIN_SELECT:
-                case NIN_KEYSELECT:
                 case WM_CONTEXTMENU:
                     ShowMenu();
                     break;
@@ -471,23 +501,27 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             ShowMenu();
             return 0;
 
-        case WM_HOTKEY:
-            if (wp == HOTKEY_AUTO) {
-                OnCommand(ID_AUTO);
-            } else if (wp >= 1 && wp <= kProfileCount) {
-                OnCommand(ID_PROFILE_FIRST + static_cast<UINT>(wp) - 1);
-            }
-            return 0;
-
         case WM_APPLIED: {
             std::unique_ptr<ApplyResult> r(reinterpret_cast<ApplyResult*>(lp));
+            if (r->automatic) autoPending_ = Profile::None;
             if (!r->error.empty()) {
                 Notify(Format(S().errorPrefix, r->error));
                 return 0;
             }
-            current_ = r->profile;
+            if (r->reason == L"init") {
+                // First read of what Dolby currently applies: restore the pair saved at the last run.
+                // If no audio output is ready yet, keep the saved pair for the first real reading.
+                if (history_.Restore(r->profile, FromIni(config_.lastProfile), FromIni(config_.previousProfile),
+                                     FromIni(config_.activeProfile), config_.activeWasAuto != 0))
+                    SaveHistory();
+                UpdateTrayIcon();
+                return 0;
+            }
+            // Auto mode switches do not count: only hand-picked profiles enter the history.
+            if (r->automatic) history_.Auto(r->profile);
+            else history_.Manual(r->profile);
+            SaveHistory();
             UpdateTrayIcon();
-            if (r->reason == L"init") return 0;
             if (r->uncalibratedOutput && !warnedUncalibrated_) {
                 warnedUncalibrated_ = true;
                 Notify(S().newOutput, true);
@@ -502,14 +536,24 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DETECTED: {
             std::unique_ptr<DetectMsg> d(reinterpret_cast<DetectMsg*>(lp));
             detected_ = d->current;
-            if (d->active != Profile::None && d->active != current_) {
-                current_ = d->active;  // changed elsewhere (e.g. in Dolby Access)
+            if (d->active != Profile::None && d->active != history_.current) {
+                if (d->active == autoPending_) {
+                    autoPending_ = Profile::None;  // our own Auto switch, seen before WM_APPLIED
+                    history_.Auto(d->active);
+                } else if (history_.current == Profile::None) {
+                    // First real reading (no audio output was ready at startup): restore the saved pair.
+                    history_.Restore(d->active, FromIni(config_.lastProfile), FromIni(config_.previousProfile),
+                                     FromIni(config_.activeProfile), config_.activeWasAuto != 0);
+                } else {
+                    history_.Manual(d->active);  // changed by hand in Dolby Access
+                }
+                SaveHistory();
                 UpdateTrayIcon();
             }
             Profile target = d->stable.profile;
             if (autoMode_ && !calibrating_ && target != Profile::None && target != lastAutoTarget_) {
                 lastAutoTarget_ = target;
-                if (target != current_) RequestProfile(target, true, d->stable.reason);
+                if (target != history_.current) RequestProfile(target, true, d->stable.reason);
             }
             return 0;
         }
@@ -588,7 +632,11 @@ int DetectToConsole(const wchar_t* args) {
     }
     _setmode(_fileno(stdout), _O_U8TEXT);
     int seconds = 10;
-    if (const wchar_t* n = wcsstr(args, L"--detect")) seconds = std::max(1, _wtoi(n + 8));
+    if (const wchar_t* n = wcsstr(args, L"--detect")) {
+        n += 8;
+        while (*n == L' ' || *n == L'\t') ++n;
+        if (iswdigit(*n)) seconds = std::max(1, _wtoi(n));  // keep the 10 s default when no number is given
+    }
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     Config config;
     config.Load();

@@ -262,3 +262,18 @@ Use at your own risk.
 ## License 📜
 
 [MIT](LICENSE)
+
+---
+
+## Changes in this fork
+
+This fork adds a few quality-of-life changes on top of upstream v1.0.0:
+
+- **Left-click on the tray icon** switches between the last two profiles picked by hand (for example Music and Movie),
+  including across restarts. Right-click still opens the original menu. Switches made by Auto mode are not counted.
+- **Portable settings**: `config.ini` and `calibration.txt` live next to `DolbySwitch.exe` when `config.ini` is
+  already there (or can be created); otherwise the app falls back to `%LOCALAPPDATA%\DolbySwitch`. Settings saved by
+  older versions are migrated on the first portable start.
+- **Minimal disk writes**: `config.ini` is only rewritten for the keys that actually changed.
+
+The release package of this fork is named `DolbySwitch-vX.Y.Z.zip`.

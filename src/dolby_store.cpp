@@ -7,6 +7,7 @@
 #include <winrt/base.h>
 
 #include <cstdio>
+#include <cwchar>
 #include <stdexcept>
 
 namespace dolby {
@@ -82,16 +83,66 @@ std::vector<BYTE> FromHex(const std::wstring& s) {
     return b;
 }
 
-}  // namespace
-
-std::wstring DataDirectory() {
+std::wstring LocalAppDataDirectory() {
     PWSTR local = nullptr;
     std::wstring dir;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) {
         dir = std::wstring(local) + L"\\DolbySwitch";
         CoTaskMemFree(local);
-        CreateDirectoryW(dir.c_str(), nullptr);
     }
+    return dir;
+}
+
+bool CopyIfMissing(const std::wstring& src, const std::wstring& dst) {
+    if (GetFileAttributesW(dst.c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+    if (GetFileAttributesW(src.c_str()) == INVALID_FILE_ATTRIBUTES) return true;
+    return CopyFileW(src.c_str(), dst.c_str(), TRUE) != FALSE;
+}
+
+std::wstring ChooseDataDirectory() {
+    const std::wstring legacy = LocalAppDataDirectory();
+
+    // Portable: keep config.ini and calibration.txt next to the exe. An existing config.ini is
+    // taken as proof that the folder is meant to be used as is - nothing is probed or written.
+    // Only when config.ini is missing do we create it (or copy the old one); if that fails the
+    // folder is not writable (e.g. Program Files) and we fall back to %LOCALAPPDATA%.
+    wchar_t exe[32768];
+    const DWORD n = GetModuleFileNameW(nullptr, exe, _countof(exe));
+    if (n > 0 && n < _countof(exe)) {
+        std::wstring dir(exe, n);
+        const size_t slash = dir.find_last_of(L"\\/");
+        if (slash != std::wstring::npos) {
+            dir.resize(slash);
+            const bool hasLegacy = !legacy.empty() && _wcsicmp(legacy.c_str(), dir.c_str()) != 0;
+            const std::wstring ini = dir + L"\\config.ini";
+            const std::wstring legacyIni = legacy + L"\\config.ini";
+            bool portable;
+            if (GetFileAttributesW(ini.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                portable = true;  // settings already there: use this folder, no write at all
+            } else if (hasLegacy && GetFileAttributesW(legacyIni.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                // First start in portable mode: bring the old settings along.
+                portable = CopyFileW(legacyIni.c_str(), ini.c_str(), TRUE) != FALSE;
+            } else {
+                // First run: create the (empty) config.ini; Config::Load fills in the template.
+                HANDLE h = CreateFileW(ini.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+                portable = h != INVALID_HANDLE_VALUE;
+                if (portable) CloseHandle(h);
+            }
+            if (portable) {
+                if (hasLegacy) CopyIfMissing(legacy + L"\\calibration.txt", dir + L"\\calibration.txt");
+                return dir;
+            }
+        }
+    }
+
+    if (!legacy.empty()) CreateDirectoryW(legacy.c_str(), nullptr);
+    return legacy;
+}
+
+}  // namespace
+
+const std::wstring& DataDirectory() {
+    static const std::wstring dir = ChooseDataDirectory();  // decided once per run
     return dir;
 }
 

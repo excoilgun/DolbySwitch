@@ -49,6 +49,8 @@ private:
     std::map<int, Snapshot> data_;
 };
 
-std::wstring DataDirectory();  // %LOCALAPPDATA%\DolbySwitch
+// Where config.ini and calibration.txt live: next to the exe (portable) when that folder is
+// writable, otherwise %LOCALAPPDATA%\DolbySwitch.
+const std::wstring& DataDirectory();
 
 }  // namespace dolby

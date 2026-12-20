@@ -25,7 +25,6 @@ struct Strings {
     const wchar_t* calibrationFailed;
     const wchar_t* newOutput;
     const wchar_t* dolbyMissing;
-    const wchar_t* hotkeyTaken;     // "Ctrl+Alt+%s"
     const wchar_t* errorPrefix;
     const wchar_t* busy;
     const wchar_t* unsupportedOs;
@@ -55,7 +54,6 @@ inline const Strings kEn = {
     L"Calibration failed: %s",
     L"New audio output detected. Click to recalibrate so DolbySwitch can drive it too.",
     L"Dolby Access is not installed. Install it from the Microsoft Store, set up Dolby Atmos, then start DolbySwitch again.",
-    L"Ctrl+Alt+%s is already used by another app",
     L"Error: %s",
     L"Calibration in progress...",
     L"DolbySwitch needs Windows 11 22H2 or later.",
@@ -85,7 +83,6 @@ inline const Strings kFr = {
     L"Échec de la calibration : %s",
     L"Nouvelle sortie audio détectée. Cliquez pour recalibrer afin que DolbySwitch la pilote aussi.",
     L"Dolby Access n'est pas installé. Installez-le depuis le Microsoft Store, activez Dolby Atmos, puis relancez DolbySwitch.",
-    L"Ctrl+Alt+%s est déjà utilisé par une autre app",
     L"Erreur : %s",
     L"Calibration en cours...",
     L"DolbySwitch nécessite Windows 11 22H2 ou plus récent.",
