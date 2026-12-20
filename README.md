@@ -11,7 +11,7 @@
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11%2022H2%2B-0078D4">
   <img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-00599C">
   <img alt="English and French" src="https://img.shields.io/badge/languages-EN%20%7C%20FR-06b6d4">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-f59e0b"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
 </p>
 
 <p align="center">
@@ -246,7 +246,7 @@ The audio effects settings API it relies on appeared in Windows 11 22H2.
 No. It looks at the app in front every 2 seconds, which costs next to nothing, and uses around 5 MB of memory.
 
 **Is it free?**
-Yes, and open source under the MIT License.
+Yes. This fork is open source under the GPL-3.0 License; the upstream code it is based on remains MIT (see [LICENSE-MIT](LICENSE-MIT)).
 
 ## Contributing 🤝
 
@@ -261,7 +261,9 @@ Use at your own risk.
 
 ## License 📜
 
-[MIT](LICENSE)
+This fork is released under the [GNU General Public License v3.0](LICENSE). It is based on
+[FireWall-code/DolbySwitch](https://github.com/FireWall-code/DolbySwitch), which is MIT licensed; the original
+MIT notice is kept in [LICENSE-MIT](LICENSE-MIT).
 
 ---
 
@@ -276,4 +278,5 @@ This fork adds a few quality-of-life changes on top of upstream v1.0.0:
   older versions are migrated on the first portable start.
 - **Minimal disk writes**: `config.ini` is only rewritten for the keys that actually changed.
 
+This fork is released under GPL-3.0 (upstream portions remain MIT, see `LICENSE-MIT`).
 The release package of this fork is named `DolbySwitch-vX.Y.Z.zip`.

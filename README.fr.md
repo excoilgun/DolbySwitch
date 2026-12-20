@@ -11,7 +11,7 @@
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11%2022H2%2B-0078D4">
   <img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-00599C">
   <img alt="Anglais et français" src="https://img.shields.io/badge/langues-EN%20%7C%20FR-06b6d4">
-  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-MIT-f59e0b"></a>
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-blue"></a>
 </p>
 
 <p align="center">
@@ -253,7 +253,7 @@ Non. Il regarde l'application au premier plan toutes les 2 secondes, ce qui ne c
 5 Mo de mémoire.
 
 **C'est gratuit ?**
-Oui, et open source sous licence MIT.
+Oui. Ce fork est open source sous licence GPL-3.0 ; le code amont reste sous licence MIT (voir [LICENSE-MIT](LICENSE-MIT)).
 
 ## Contribuer 🤝
 
@@ -268,4 +268,6 @@ inclus. Utilisation à vos propres risques.
 
 ## Licence 📜
 
-[MIT](LICENSE)
+Ce fork est publié sous [GNU General Public License v3.0](LICENSE). Il est basé sur
+[FireWall-code/DolbySwitch](https://github.com/FireWall-code/DolbySwitch), sous licence MIT ; la notice MIT
+originale est conservée dans [LICENSE-MIT](LICENSE-MIT).
